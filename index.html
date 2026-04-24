@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador Vectorial: Producto Punto y Cruz</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Three.js OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0f172a; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+        #ui-panel {
+            position: absolute;
+            top: 0; left: 0;
+            width: 380px; max-width: 100%;
+            height: 100vh;
+            z-index: 10;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            overflow-y: auto;
+            color: #f8fafc;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); }
+        
+        .input-group input {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            text-align: center;
+            border-radius: 4px;
+            padding: 4px;
+            width: 60px;
+        }
+        .input-group input:focus { outline: none; border-color: #3b82f6; }
+        .color-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+    </style>
+</head>
+<body>
+
+    <!-- UI Panel -->
+    <div id="ui-panel" class="p-6 shadow-2xl flex flex-col gap-6">
+        <div>
+            <h1 class="text-2xl font-bold text-white mb-1">Análisis Vectorial 3D</h1>
+            <p class="text-sm text-slate-400">Interacciona para entender la relación espacial.</p>
+        </div>
+
+        <!-- Controles Vector A -->
+        <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+            <h2 class="text-lg font-semibold mb-3 flex items-center">
+                <span class="color-dot" style="background-color: #ff00ff;"></span> Vector A
+            </h2>
+            <div class="flex justify-between input-group gap-2">
+                <label class="flex flex-col text-xs text-slate-400 items-center">X <input type="number" id="ax" value="3" step="0.5"></label>
+                <label class="flex flex-col text-xs text-slate-400 items-center">Y <input type="number" id="ay" value="0" step="0.5"></label>
+                <label class="flex flex-col text-xs text-slate-400 items-center">Z <input type="number" id="az" value="2" step="0.5"></label>
+            </div>
+        </div>
+
+        <!-- Controles Vector B -->
+        <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+            <h2 class="text-lg font-semibold mb-3 flex items-center">
+                <span class="color-dot" style="background-color: #00ffff;"></span> Vector B
+            </h2>
+            <div class="flex justify-between input-group gap-2">
+                <label class="flex flex-col text-xs text-slate-400 items-center">X <input type="number" id="bx" value="1" step="0.5"></label>
+                <label class="flex flex-col text-xs text-slate-400 items-center">Y <input type="number" id="by" value="3" step="0.5"></label>
+                <label class="flex flex-col text-xs text-slate-400 items-center">Z <input type="number" id="bz" value="0" step="0.5"></label>
+            </div>
+        </div>
+
+        <!-- Opciones de Visualización -->
+        <div class="flex flex-col gap-3">
+            <h3 class="text-sm uppercase font-bold text-slate-500 tracking-wider">Visualización</h3>
+            
+            <label class="flex items-center cursor-pointer gap-3">
+                <input type="checkbox" id="showPlane" checked class="w-4 h-4 rounded bg-slate-800 border-slate-600 focus:ring-blue-500 cursor-pointer">
+                <span class="text-sm font-medium">Plano formado por A y B</span>
+            </label>
+            
+            <label class="flex items-center cursor-pointer gap-3">
+                <input type="checkbox" id="showCross" checked class="w-4 h-4 rounded bg-slate-800 border-slate-600 focus:ring-yellow-500 cursor-pointer">
+                <span class="text-sm font-medium flex items-center">
+                    <span class="color-dot ml-1" style="background-color: #ffff00;"></span> Producto Cruz (A × B)
+                </span>
+            </label>
+
+            <label class="flex items-center cursor-pointer gap-3">
+                <input type="checkbox" id="showProj" class="w-4 h-4 rounded bg-slate-800 border-slate-600 focus:ring-white cursor-pointer">
+                <span class="text-sm font-medium flex items-center">
+                    <span class="color-dot ml-1" style="background-color: #ffffff;"></span> Proyección de A sobre B
+                </span>
+            </label>
+        </div>
+
+        <!-- Resultados Matemáticos -->
+        <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-700 flex flex-col gap-4 mt-auto">
+            <h3 class="text-sm uppercase font-bold text-slate-500 tracking-wider">Resultados</h3>
+            
+            <div>
+                <p class="text-xs text-slate-400 mb-1">Producto Punto (A · B)</p>
+                <p class="font-mono text-lg" id="resDot">0</p>
+                <p class="text-[10px] text-slate-500 leading-tight mt-1">Escalar. Mide qué tan paralelos son. Si es 0, son ortogonales (perpendiculares).</p>
+            </div>
+
+            <div class="h-px w-full bg-slate-700"></div>
+
+            <div>
+                <p class="text-xs text-slate-400 mb-1">Ángulo entre vectores (θ)</p>
+                <p class="font-mono text-lg" id="resAngle">0°</p>
+            </div>
+
+            <div class="h-px w-full bg-slate-700"></div>
+
+            <div>
+                <p class="text-xs text-slate-400 mb-1">Producto Cruz (A × B)</p>
+                <p class="font-mono text-base" id="resCross">[0, 0, 0]</p>
+                <p class="font-mono text-xs text-slate-400 mt-1">Magnitud: <span id="resCrossMag">0</span></p>
+                <p class="text-[10px] text-slate-500 leading-tight mt-1">Vector perpendicular al plano. Magnitud = Área del paralelogramo.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Canvas para Three.js -->
+    <div id="canvas-container"></div>
+
+    <script>
+        // === CONFIGURACIÓN INICIAL DE THREE.JS ===
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0f172a'); // Fondo oscuro (Tailwind slate-900)
+
+        // Configurar Z como el eje "arriba" (vertical)
+        THREE.Object3D.DefaultUp.set(0, 0, 1);
+
+        // Cámara
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.up.set(0, 0, 1); // Forzar que la cámara use Z como arriba
+        camera.position.set(10, -10, 8); // Posicionada para ver el plano XY horizontal desde un ángulo diagonal
+
+        // Renderizador
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // Controles de órbita
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // Ejes de referencia global (Rojo=X, Verde=Y, Azul=Z)
+        const axesHelper = new THREE.AxesHelper(5);
+        scene.add(axesHelper);
+
+        // Etiquetas para los ejes
+        function createTextSprite(text, color) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = color;
+            ctx.font = 'bold 36px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 32, 32);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture, depthTest: false });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(1.5, 1.5, 1);
+            return sprite;
+        }
+
+        const labelX = createTextSprite('X', '#ff4444');
+        labelX.position.set(5.5, 0, 0);
+        scene.add(labelX);
+
+        const labelY = createTextSprite('Y', '#44ff44');
+        labelY.position.set(0, 5.5, 0);
+        scene.add(labelY);
+
+        const labelZ = createTextSprite('Z', '#4444ff');
+        labelZ.position.set(0, 0, 5.5);
+        scene.add(labelZ);
+
+        // Grilla para el piso base (Plano XY)
+        const gridHelper = new THREE.GridHelper(20, 20, 0x444444, 0x222222);
+        gridHelper.rotation.x = Math.PI / 2; // Rotar la grilla para que coincida con el plano XY
+        gridHelper.position.z = -0.01; // Ligeramente abajo en Z para no sobreponerse
+        scene.add(gridHelper);
+
+        // Luces (opcional para materiales más complejos, aquí usamos BasicMaterials mayormente)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(10, 20, 10);
+        scene.add(dirLight);
+
+        // === VARIABLES PARA OBJETOS DINÁMICOS ===
+        let arrowA, arrowB, arrowCross, arrowProj;
+        let planeMesh, planeOutline;
+
+        const colorA = 0xff00ff; // Magenta
+        const colorB = 0x00ffff; // Cyan
+        const colorCross = 0xffff00; // Amarillo
+        const colorProj = 0xffffff; // Blanco
+
+        // Referencias del DOM
+        const inputs = ['ax', 'ay', 'az', 'bx', 'by', 'bz'].map(id => document.getElementById(id));
+        const chkPlane = document.getElementById('showPlane');
+        const chkCross = document.getElementById('showCross');
+        const chkProj = document.getElementById('showProj');
+        
+        const resDot = document.getElementById('resDot');
+        const resAngle = document.getElementById('resAngle');
+        const resCross = document.getElementById('resCross');
+        const resCrossMag = document.getElementById('resCrossMag');
+
+        // Función para limpiar la escena de vectores anteriores
+        function clearDynamicObjects() {
+            if (arrowA) scene.remove(arrowA);
+            if (arrowB) scene.remove(arrowB);
+            if (arrowCross) scene.remove(arrowCross);
+            if (arrowProj) scene.remove(arrowProj);
+            if (planeMesh) scene.remove(planeMesh);
+            if (planeOutline) scene.remove(planeOutline);
+        }
+
+        // Función principal para actualizar los cálculos y la visualización
+        function updateVisualization() {
+            clearDynamicObjects();
+
+            // 1. Obtener valores de los inputs
+            const vA = new THREE.Vector3(
+                parseFloat(inputs[0].value) || 0,
+                parseFloat(inputs[1].value) || 0,
+                parseFloat(inputs[2].value) || 0
+            );
+            const vB = new THREE.Vector3(
+                parseFloat(inputs[3].value) || 0,
+                parseFloat(inputs[4].value) || 0,
+                parseFloat(inputs[5].value) || 0
+            );
+
+            const origin = new THREE.Vector3(0, 0, 0);
+
+            // 2. Cálculos Matemáticos
+            const dotProduct = vA.dot(vB);
+            const crossProduct = new THREE.Vector3().crossVectors(vA, vB);
+            
+            // Ángulo en radianes y grados
+            let angleRad = 0;
+            if (vA.length() > 0 && vB.length() > 0) {
+                // clamp para evitar errores de precisión flotante fuera de [-1, 1]
+                const cosTheta = Math.max(-1, Math.min(1, dotProduct / (vA.length() * vB.length())));
+                angleRad = Math.acos(cosTheta);
+            }
+            const angleDeg = (angleRad * 180 / Math.PI).toFixed(1);
+
+            // Proyección de A sobre B: proj_B(A) = (A · B / |B|^2) * B
+            let projAonB = new THREE.Vector3(0,0,0);
+            if (vB.lengthSq() > 0) {
+                const scalarProj = dotProduct / vB.lengthSq();
+                projAonB.copy(vB).multiplyScalar(scalarProj);
+            }
+
+            // Actualizar textos en la UI
+            resDot.innerText = dotProduct.toFixed(2);
+            resAngle.innerText = `${angleDeg}°`;
+            resCross.innerText = `[${crossProduct.x.toFixed(2)}, ${crossProduct.y.toFixed(2)}, ${crossProduct.z.toFixed(2)}]`;
+            resCrossMag.innerText = crossProduct.length().toFixed(2);
+
+            // 3. Crear Flechas (Vectores)
+            
+            // Vector A
+            const lenA = vA.length();
+            if (lenA > 0.001) {
+                const dirA = vA.clone().normalize();
+                arrowA = new THREE.ArrowHelper(dirA, origin, lenA, colorA, 0.5, 0.3);
+                scene.add(arrowA);
+            }
+
+            // Vector B
+            const lenB = vB.length();
+            if (lenB > 0.001) {
+                const dirB = vB.clone().normalize();
+                arrowB = new THREE.ArrowHelper(dirB, origin, lenB, colorB, 0.5, 0.3);
+                scene.add(arrowB);
+            }
+
+            // Producto Cruz (Vector C)
+            const lenC = crossProduct.length();
+            if (chkCross.checked && lenC > 0.001) {
+                const dirC = crossProduct.clone().normalize();
+                // Escalar visualmente si es muy grande para no perder la vista
+                const visualLenC = Math.min(lenC, 15); 
+                arrowCross = new THREE.ArrowHelper(dirC, origin, visualLenC, colorCross, 0.5, 0.3);
+                scene.add(arrowCross);
+            }
+
+            // Vector Proyección
+            const lenProj = projAonB.length();
+            if (chkProj.checked && lenProj > 0.001) {
+                const dirProj = projAonB.clone().normalize();
+                arrowProj = new THREE.ArrowHelper(dirProj, origin, lenProj, colorProj, 0.6, 0.4);
+                // Subir ligeramente en Y o Z relativas para que no se oculte dentro del Vector B
+                arrowProj.position.add(new THREE.Vector3(0.02, 0.02, 0.02)); 
+                scene.add(arrowProj);
+            }
+
+            // 4. Crear el Plano (Paralelogramo formado por A y B)
+            if (chkPlane.checked && lenC > 0.001) { // Solo si no son colineales (lenC > 0)
+                const planeGeom = new THREE.BufferGeometry();
+                const vAplusB = new THREE.Vector3().addVectors(vA, vB);
+                
+                // Dos triángulos para formar el paralelogramo: Origin->A->A+B y Origin->A+B->B
+                const vertices = new Float32Array([
+                    0, 0, 0,  vA.x, vA.y, vA.z,  vAplusB.x, vAplusB.y, vAplusB.z,
+                    0, 0, 0,  vAplusB.x, vAplusB.y, vAplusB.z,  vB.x, vB.y, vB.z
+                ]);
+                
+                planeGeom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+                const planeMat = new THREE.MeshBasicMaterial({ 
+                    color: 0x8888aa, 
+                    side: THREE.DoubleSide, 
+                    transparent: true, 
+                    opacity: 0.3 
+                });
+                planeMesh = new THREE.Mesh(planeGeom, planeMat);
+                scene.add(planeMesh);
+
+                // Borde del Paralelogramo para mejor visualización
+                const edgePoints = [origin, vA, vAplusB, vB, origin];
+                const edgeGeom = new THREE.BufferGeometry().setFromPoints(edgePoints);
+                const edgeMat = new THREE.LineBasicMaterial({ color: 0xaaaaff, opacity: 0.8, transparent: true });
+                planeOutline = new THREE.Line(edgeGeom, edgeMat);
+                scene.add(planeOutline);
+            }
+        }
+
+        // === EVENT LISTENERS ===
+        
+        // Escuchar cambios en los inputs de los vectores
+        inputs.forEach(input => {
+            input.addEventListener('input', updateVisualization);
+        });
+
+        // Escuchar cambios en los checkboxes
+        [chkPlane, chkCross, chkProj].forEach(chk => {
+            chk.addEventListener('change', updateVisualization);
+        });
+
+        // Adaptación a cambios de tamaño de la ventana
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Inicializar la primera vista
+        updateVisualization();
+
+        // === CICLO DE ANIMACIÓN ===
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); // Necesario para damping de OrbitControls
+            renderer.render(scene, camera);
+        }
+        animate();
+
+    </script>
+</body>
+</html>
